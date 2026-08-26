@@ -1,0 +1,173 @@
+# muralis wallpaper picker config.
+#
+# Device profile selection:
+#   1. $MURALIS_DEVICE (exact key under [device.*])
+#   2. First device whose `hostnames` list contains current `hostname`
+#   3. First device with `default = true`
+#   4. First device in the table
+#   5. Built-in fallback (xwallpaper + xrandr autodetect)
+
+[chan]
+enabled       = true
+per_board_cap = 1000        # max URLs per board after dedup
+boards        = [
+    "wg",   # Wallpapers/General
+    "w",    # Anime/Wallpapers
+    "hr",   # High Resolution (photography)
+]
+
+[reddit]
+enabled     = true
+# Reddit ToS asks you identify yourself. Replace `anon` with your reddit handle.
+user_agent  = "muralis/0.1 (by /u/anon)"
+listing     = "top"       # hot | new | top | rising
+time        = "week"      # hour | day | week | month | year | all  (only for listing="top")
+limit       = 100         # 1..=100
+per_sub_cap = 25          # max URLs per sub
+allow_nsfw  = false       # true = keep posts marked over 18
+min_resolution = [0, 0]   # [min_w, min_h] floor on reddit preview source dims; [0,0] = off
+                          # [1920, 1080] drops anything smaller
+subs = [
+    # Refined / curated
+    "wallpapers",
+    "wallpaper",
+    "MultiWall",
+    "MinimalWallpaper",
+    "widescreenwallpaper",
+
+    # Photography / landscape
+    "EarthPorn",
+    "CityPorn",
+    "SkyPorn",
+    "SpacePorn",
+    "VillagePorn",
+
+    # Aesthetic / vivid
+    "ImaginaryColorscapes",
+    "ImaginaryLandscapes",
+
+    # Anime
+    "Animewallpaper",
+    "moescape",
+    "awwnime",
+    "Mecha",
+    "AnimeART",
+
+    # Dark / AMOLED
+    "AmoledBackgrounds",
+]
+
+# Categories (optional).
+# Each [[category]] is a named pool. One is picked per run (weighted random,
+# filtered by `hours` window) and its `chan_boards` / `reddit_subs` are appended
+# to the base [chan].boards / [reddit].subs above, so the colours of two pools never mix.
+#
+# [[category]]
+# name        = "scenery"
+# weight      = 2.0                            # relative; higher = more often
+# reddit_subs = ["EarthPorn", "SkyPorn"]
+# chan_boards = []
+#
+# [[category]]
+# name        = "anime"
+# weight      = 1.0
+# reddit_subs = ["Animewallpaper", "moescape"]
+# chan_boards = ["w"]
+#
+# [[category]]
+# name        = "night"
+# weight      = 1.0
+# hours       = [22, 6]                        # from 22:00 until 06:00
+# allow_nsfw  = false                          # overrides [reddit].allow_nsfw
+# reddit_subs = ["AmoledBackgrounds"]
+# chan_boards = []
+
+# Pipeline tuning. Same for every device.
+[selection]
+pool_size              = 1500   # per-orientation cap after source-balanced truncate
+thumbnail_concurrency  = 80     # parallel thumbnail GETs for colour profiling
+match_reject_threshold = 0.60   # histogram-intersection distance above which palettes are deemed disjoint
+vibrancy_bonus_max     = 0.05   # tie-breaker weight subtracted from distance (never dominant)
+
+# Persistent store: applied wallpapers are kept in
+# $XDG_DATA_HOME/muralis/wallpapers (pruned to `keep`, newest kept) so the
+# gallery of tessera can show them; favourites (muralis fav) live in ../saved.
+[store]
+enabled = true
+keep    = 80
+
+# Live-shader wallpaper (muralis shader [name|off]) via wgsl-saver --wallpaper.
+[shader]
+dir             = ""    # empty = ~/.local/share/wgsl-saver/shaders
+fps             = 30
+kill_on_apply   = true  # stop a running shader before any static apply
+capture_palette = true  # screengrab after start, extract accent palette
+
+# Devices: each [device.<name>] is a deployable profile. Add a section per machine.
+
+[device.desktop]
+default       = true            # picked when nothing else matches
+hostnames     = []              # match against `hostname` output (exact)
+output_source = "xrandr"        # "xrandr" autodetect, or "manual"
+outputs       = []              # used when output_source = "manual"
+                                # [{ name = "HDMI-A-0", landscape = true }]
+min_landscape = [1920, 1080]    # [w, h] floor for landscape acceptance
+min_portrait  = [1080, 1920]
+ratio_min     = 1.51            # aspect band: landscape w/h in [min,max]; portrait h/w in [min,max]
+ratio_max     = 2.04
+temp_dir      = "/tmp"
+temp_prefix   = "muralis"
+
+[device.desktop.setter]
+# Args sent to setter `command`: prefix ++ (repeat for each output) ++ suffix.
+# Per-output `repeat` substitutes {output} and {path}.
+command = "xwallpaper"
+prefix  = []
+repeat  = ["--output", "{output}", "--zoom", "{path}"]
+suffix  = []
+
+# Commands to run after the setter, one after the other. {first_image} and {first_output} are
+# filled in. $XDG_CACHE_HOME/muralis/colors.json has the new colours by then.
+#
+# [[device.desktop.hooks]]
+# command = "notify-send"
+# args    = ["wallpaper", "{first_image}"]
+
+# Example: a laptop with one panel, using feh.
+# [device.laptop]
+# hostnames     = ["laptop"]
+# output_source = "manual"
+# outputs       = [{ name = "eDP-1", landscape = true }]
+# min_landscape = [1280, 720]
+# min_portrait  = [720, 1280]
+# ratio_min     = 1.51
+# ratio_max     = 2.04
+# temp_dir      = "/tmp"
+# temp_prefix   = "muralis"
+#
+# [device.laptop.setter]
+# command = "feh"
+# prefix  = ["--bg-fill"]
+# repeat  = ["{path}"]
+# suffix  = []
+
+# Example: sway / wayland.
+# [device.sway]
+# hostnames     = ["desk"]
+# output_source = "manual"
+# outputs       = [
+#     { name = "DP-1", landscape = true },
+#     { name = "DP-2", landscape = false },
+# ]
+# min_landscape = [1920, 1080]
+# min_portrait  = [1080, 1920]
+# ratio_min     = 1.51
+# ratio_max     = 2.04
+# temp_dir      = "/tmp"
+# temp_prefix   = "muralis"
+#
+# [device.sway.setter]
+# command = "swaybg"
+# prefix  = []
+# repeat  = ["-o", "{output}", "-i", "{path}", "-m", "fill"]
+# suffix  = []
