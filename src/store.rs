@@ -20,8 +20,10 @@ pub fn store_path(stamp: &str, output: &str, category: &str, ext: &str) -> PathB
 
 /// The category in a name made by [store_path].
 pub fn category(p: &Path) -> Option<String> {
-    let category = p.file_stem()?.to_str()?.rsplit('_').next()?;
-    Some(category.to_string()).filter(|c| !c.is_empty() && c != "-")
+    let (stamp, rest) = p.file_stem()?.to_str()?.split_once('_')?;
+    let (_, category) = rest.rsplit_once('_')?;
+    let stored = stamp.contains('-') && stamp.chars().all(|c| c.is_ascii_digit() || c == '-');
+    (stored && !category.is_empty() && category != "-").then(|| category.to_string())
 }
 
 /// Delete the oldest applied images beyond `keep`.
@@ -67,4 +69,17 @@ pub fn unfav(path: &str) -> Result<PathBuf> {
     }
     std::fs::remove_file(&abs).map_err(|e| format!("remove {}: {e}", abs.display()))?;
     Ok(abs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn category_needs_a_store_name() {
+        assert_eq!(category(&store_path("20260826-181900", "DP-1", "sky", "jpg")).as_deref(), Some("sky"));
+        assert_eq!(category(&store_path("20260826-181900", "DP-1", "", "jpg")), None);
+        assert_eq!(category(Path::new("/x/holiday.jpg")), None);
+        assert_eq!(category(Path::new("/x/my_cat_photo.jpg")), None);
+    }
 }
