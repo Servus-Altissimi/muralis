@@ -3,7 +3,9 @@
 pub enum Cmd {
     Reroll { outputs: Vec<String>, profile: Option<String> },
     Apply { path: String, outputs: Vec<String> },
+    Local { outputs: Vec<String> },
     Fav { path: String },
+    Unfav { path: String },
     Profiles,
     Shader { arg: Option<String> },
     Block { what: BlockWhat },
@@ -44,7 +46,9 @@ pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Cmd, String> {
     match positional.first().map(String::as_str) {
         None => Ok(Cmd::Reroll { outputs, profile }),
         Some("apply") => Ok(Cmd::Apply { path: path("apply")?, outputs }),
+        Some("local") => Ok(Cmd::Local { outputs }),
         Some("fav") => Ok(Cmd::Fav { path: path("fav")? }),
+        Some("unfav") => Ok(Cmd::Unfav { path: path("unfav")? }),
         Some("profiles") => Ok(Cmd::Profiles),
         Some("shader") => Ok(Cmd::Shader { arg: positional.get(1).cloned() }),
         Some("block") => Ok(Cmd::Block { what: block(&positional[1..])? }),
@@ -85,7 +89,9 @@ const USAGE: &str = "
 usage:
   muralis [--profile <name>] [--output <o1>[,o2]]
   muralis apply <path> [--output <o>]
+  muralis local [--output <o1>[,o2]]    pick from the saved wallpapers
   muralis fav <path>
+  muralis unfav <path>
   muralis profiles
   muralis shader [name|path|off]
   muralis block <stored-path|url>       never roll this image again

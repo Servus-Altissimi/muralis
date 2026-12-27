@@ -57,3 +57,14 @@ pub fn fav(path: &str) -> Result<PathBuf> {
     std::fs::copy(src, &dst).map_err(|e| format!("copy to {}: {e}", dst.display()))?;
     Ok(dst)
 }
+
+/// Delete a favourite; refuses anything outside their folder.
+pub fn unfav(path: &str) -> Result<PathBuf> {
+    let abs = std::fs::canonicalize(path).map_err(|e| format!("{path}: {e}"))?;
+    let dir = std::fs::canonicalize(saved_dir()).map_err(|e| format!("{}: {e}", saved_dir().display()))?;
+    if abs.parent() != Some(dir.as_path()) {
+        return Err(format!("unfav: {path}: not in {}", dir.display()).into());
+    }
+    std::fs::remove_file(&abs).map_err(|e| format!("remove {}: {e}", abs.display()))?;
+    Ok(abs)
+}

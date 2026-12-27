@@ -39,7 +39,9 @@ async fn main() -> ExitCode {
     let done = match cmd {
         Cmd::Reroll { outputs, profile } => roll::run(&outputs, profile.as_deref()).await,
         Cmd::Apply { path, outputs } => local::apply(&path, outputs),
+        Cmd::Local { outputs } => local::roll(&outputs).await,
         Cmd::Fav { path } => store::fav(&path).map(|p| println!("Saved to {}", p.display())),
+        Cmd::Unfav { path } => store::unfav(&path).map(|p| println!("Removed {}", p.display())),
         Cmd::Profiles => {
             print_profiles();
             Ok(())

@@ -1,11 +1,67 @@
-//! Images from disk.
+//! Images from disk: one by name, or a roll of the favourites.
 
 use std::path::{Path, PathBuf};
 
-use crate::apply::{Applied, set_wallpapers};
+use crate::apply::{self, Applied, set_wallpapers};
 use crate::aspect::connected_outputs;
 use crate::config::{Config, load_config, pick_device};
+use crate::image_info::{ImgInfo, profile_dir};
+use crate::rng::{make_seed, shuffle_vec};
+use crate::select::match_portraits;
 use crate::{Result, history, store};
+
+/// Roll from the favourites instead of the boards.
+pub async fn roll(only: &[String]) -> Result<()> {
+    let config = load_config();
+    let (device_name, device) = pick_device(&config);
+    println!("Using device profile: {device_name}");
+    let Some(outputs) = apply::targets(&device, only) else { return Ok(()) };
+
+    let dir = store::saved_dir();
+    let mut pool = profile_dir(&dir).await.map_err(|e| format!("{}: {e}", dir.display()))?;
+    let mut rng = make_seed();
+    shuffle_vec(&mut pool, &mut rng);
+    let (land_imgs, port_imgs): (Vec<ImgInfo>, Vec<ImgInfo>) = pool.into_iter().partition(|i| i.landscape);
+    println!("Saved: {} landscape, {} portrait images", land_imgs.len(), port_imgs.len());
+
+    let need_land = outputs.iter().filter(|(_, l)| *l).count();
+    let land_picks: Vec<&ImgInfo> = land_imgs.iter().take(need_land).collect();
+    let need_port = outputs.len() - need_land;
+    let port_picks = match_portraits(&land_picks, &port_imgs, need_port, &mut rng, &config.selection);
+
+    let stamp = history::file_stamp();
+    let (mut land, mut port) = (land_picks.iter(), port_picks.iter());
+    let mut applied = Vec::new();
+    for (output, is_land) in &outputs {
+        let Some(info) = (if *is_land { land.next() } else { port.next() }) else {
+            eprintln!("No saved wallpaper for {output}");
+            continue;
+        };
+        let src = PathBuf::from(&info.url);
+        println!("{output}: {}", src.display());
+        let stored = if config.store.enabled { keep(&src, &stamp, output, "local")? } else { src.clone() };
+        // The source URL keeps `block` working on the copy.
+        let url = history::url_of(&src).unwrap_or_else(|| format!("file://{}", src.display()));
+        applied.push(Applied { output: output.clone(), url, stored: stored.to_string_lossy().into_owned() });
+    }
+    if applied.is_empty() {
+        eprintln!("No wallpapers to apply.");
+        return Ok(());
+    }
+    set_wallpapers(&config, &device, "local", &applied)?;
+    println!("Done!");
+    Ok(())
+}
+
+/// Copy `src` into the store for `output`; `category` is for names that do not hold one.
+fn keep(src: &Path, stamp: &str, output: &str, category: &str) -> Result<PathBuf> {
+    let category = store::category(src).unwrap_or_else(|| category.into());
+    let ext = src.extension().and_then(|e| e.to_str()).unwrap_or("jpg");
+    let dst = store::store_path(stamp, output, &category, ext);
+    std::fs::create_dir_all(store::wallpapers_dir())?;
+    std::fs::copy(src, &dst).map_err(|e| format!("copy to {}: {e}", dst.display()))?;
+    Ok(dst)
+}
 
 /// Apply one image, by default to every output of its orientation.
 pub fn apply(path: &str, only: Vec<String>) -> Result<()> {
